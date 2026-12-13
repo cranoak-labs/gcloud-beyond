@@ -1,0 +1,9 @@
+llm_namespace: llm
+ollama_image: "ollama/ollama:latest"
+ollama_model: "gemma3:270m"
+ollama_storage: 5Gi
+vllm_enabled: true
+vllm_image: "public.ecr.aws/q9t5s3a7/vllm-cpu-release-repo:v0.9.2"
+vllm_model: "Qwen/Qwen2.5-0.5B-Instruct"
+vllm_max_model_len: 2048
+vllm_kvcache_gb: 2

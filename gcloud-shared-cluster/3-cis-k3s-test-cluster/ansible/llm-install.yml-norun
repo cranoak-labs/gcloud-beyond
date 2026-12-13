@@ -1,8 +1,0 @@
----
-- name: Install the LLM stack (Ollama + Gemma, vLLM OpenAI-compatible endpoint)
-  hosts: control_plane
-  become: yes
-  roles:
-    - role: llm_install
-      tags:
-        - llm
