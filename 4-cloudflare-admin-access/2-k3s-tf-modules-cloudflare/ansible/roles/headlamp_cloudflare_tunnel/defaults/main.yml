@@ -1,0 +1,17 @@
+---
+# cloudflare_headlamp_tunnel_token itself has no default - it comes from
+# ansible/host_vars/<hostname>/cloudflare-headlamp-tunnel.yml, written by
+# modules/cloudflare-headlamp-tunnel (see main.tf).
+
+headlamp_cloudflare_tunnel_namespace: cloudflare-tunnel
+headlamp_cloudflare_tunnel_secret_name: headlamp-cloudflare-tunnel-token
+headlamp_cloudflare_tunnel_deployment_name: cloudflared-headlamp
+
+# Pinned, multi-arch (amd64/arm64) image - update deliberately, the same
+# "pin it" approach used for k3s_version (see group_vars/kube_cluster.yml).
+headlamp_cloudflare_tunnel_image: "cloudflare/cloudflared:2026.10.7"
+
+# A single connector is sufficient for initial testing (CLOUDFLARE_REFACTOR.md).
+# Two replicas can improve connector availability but do not provide node HA
+# on this single-node cluster.
+headlamp_cloudflare_tunnel_replicas: 1

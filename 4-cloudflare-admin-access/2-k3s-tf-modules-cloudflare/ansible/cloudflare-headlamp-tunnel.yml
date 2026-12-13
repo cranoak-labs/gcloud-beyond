@@ -1,0 +1,9 @@
+---
+- name: Publish Headlamp through Cloudflare Tunnel
+  hosts: control_plane
+  become: yes
+  gather_facts: false
+  roles:
+    - role: headlamp_cloudflare_tunnel
+      tags:
+        - cloudflared-headlamp

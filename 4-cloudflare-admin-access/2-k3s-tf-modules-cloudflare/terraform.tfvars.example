@@ -1,0 +1,91 @@
+###############################################
+# OCI Authentication + Environment Variables
+# These are automatically exported by setenv.sh
+###############################################
+
+tenancy_ocid     = "" # Loaded from ~/.oci/config
+user_ocid        = "" # Loaded from ~/.oci/config
+fingerprint      = "" # Loaded from ~/.oci/config
+private_key_path = "" # Loaded from ~/.oci/config
+region           = "" # Loaded from ~/.oci/config
+
+###############################################
+# Networking + Access
+###############################################
+
+# Your public IP with /32 mask for OCI security lists + Bastion session creation
+my_ip = "" # Loaded via curl ifconfig.me
+
+###############################################
+# Compartment
+###############################################
+
+# If empty, falls back to tenancy_ocid via:
+#   coalesce(var.compartment_ocid, var.tenancy_ocid)
+compartment_ocid = ""
+
+###############################################
+# SSH Keys
+###############################################
+
+ssh_public_key_path  = "~/.ssh/id_ed25519.pub"
+ssh_private_key_path = "~/.ssh/id_ed25519"
+
+###############################################
+# Cluster Metadata
+###############################################
+
+cluster_name        = "oci-k3s"
+cluster_environment = "platform"
+k3s_version         = null
+availability_domain_number = 1
+
+###############################################
+# Control Plane Sizing
+###############################################
+
+control_plane_name       = "controlplane-01"
+control_plane_hostname   = "controlplane-01"
+control_plane_shape      = "VM.Standard.A1.Flex"
+control_plane_ocpus      = 2
+control_plane_memory_gbs = 12
+
+###############################################
+# Bootstrap
+###############################################
+
+private_cidr   = "10.1.20.0/24"
+user_data_file = "user_data_ubuntu-k3s.tpl"
+
+###############################################
+# Cloudflare Tunnel (cranoaklabs.org is already
+# configured as a Cloudflare zone)
+###############################################
+
+# Needs: Account > Cloudflare Tunnel > Edit,
+#        Account > Cloudflare One Connector: cloudflared > Edit,
+#        Account > Access: Apps and Policies > Edit,
+#        Zone > DNS > Edit (scoped to cloudflare_zone_id)
+# Loaded automatically by setenv.sh from ~/.cloudflared/dave-terraform-token.sh
+# - do not set a literal value here, and never commit a real token.
+cloudflare_api_token  = ""
+cloudflare_account_id = "" # Zero Trust dashboard sidebar
+cloudflare_zone_id    = "" # Zone overview page sidebar
+
+cloudflare_tunnel_hostname       = "k3s.cranoaklabs.org"
+cloudflare_access_allowed_emails = ["you@example.com"]
+
+###############################################
+# Cloudflare Headlamp Tunnel (publishes the
+# Headlamp web UI - see CLOUDFLARE_REFACTOR.md
+# "Option A: Cloudflare Tunnel + Access email PIN")
+###############################################
+
+# <team-name> in <team-name>.cloudflareaccess.com - find it in Zero Trust >
+# Settings > Custom Pages, or your team's Access login page URL.
+cloudflare_team_name = ""
+
+cloudflare_headlamp_tunnel_hostname = "k8admin.cranoaklabs.org"
+# Headlamp's service account has cluster-admin - keep this list to approved
+# administrators only; it need not match cloudflare_access_allowed_emails.
+cloudflare_headlamp_access_allowed_emails = ["you@example.com"]

@@ -1,0 +1,8 @@
+---
+- name: Install Argo CD
+  hosts: control_plane
+  become: yes
+  roles:
+    - role: argocd_install
+      tags:
+        - argocd
