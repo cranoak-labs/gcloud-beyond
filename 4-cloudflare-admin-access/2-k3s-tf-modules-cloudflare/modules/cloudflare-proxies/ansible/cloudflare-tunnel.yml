@@ -1,9 +1,0 @@
----
-- name: Connect Cloudflare Tunnel for remote kubectl access
-  hosts: control_plane
-  become: yes
-  gather_facts: true
-  roles:
-    - role: cloudflared_tunnel
-      tags:
-        - cloudflared

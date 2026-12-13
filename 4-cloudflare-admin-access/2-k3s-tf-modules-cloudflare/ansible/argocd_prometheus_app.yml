@@ -1,9 +1,0 @@
----
-- name: Bootstrap the Prometheus and Grafana Argo CD application
-  hosts: control_plane
-  become: yes
-  gather_facts: false
-  roles:
-    - role: argocd_prometheus_app
-      tags:
-        - argocd_prometheus_app

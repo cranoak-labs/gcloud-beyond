@@ -1,5 +1,0 @@
-argocd_namespace: argocd
-argocd_chart_version: ""
-argocd_wait: true
-argocd_server_insecure: true
-argocd_service_type: ClusterIP

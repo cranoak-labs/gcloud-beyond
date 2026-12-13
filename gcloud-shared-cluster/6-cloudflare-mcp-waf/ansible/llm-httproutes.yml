@@ -1,0 +1,28 @@
+---
+# Creates HTTPRoutes for the public LLM endpoints (ollama/vllm) on the same
+# Cilium Gateway the admin UIs use (see 4-cloudflare-admin-access). Unlike
+# that stage's HTTPRoute play, there's no matching Cloudflare Access
+# Application here - these hostnames are protected by the WAF Bearer-token
+# rule in main_waf.tf instead (see cloudflare-mcp-waf.md).
+#
+# Run with: ansible-playbook -i inventory.ini ansible/llm-httproutes.yml
+
+- name: Create HTTPRoutes for each public LLM endpoint
+  hosts: control_plane
+  become: yes
+  gather_facts: false
+  tasks:
+    - name: Create HTTPRoute for {{ item.key }}
+      include_role:
+        name: httproute
+      vars:
+        httproute_app_name: "{{ item.key }}"
+        httproute_app_hostname: "{{ item.value.hostname }}"
+        httproute_app_namespace: "{{ item.value.namespace }}"
+        httproute_app_service_name: "{{ item.value.service_name }}"
+        httproute_app_service_port: "{{ item.value.port }}"
+      loop: "{{ llm_apps | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      tags:
+        - httproutes
