@@ -1,0 +1,42 @@
+---
+- name: Set kubeconfig path
+  set_fact:
+    k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml
+    k3s_kubectl: /usr/local/bin/k3s kubectl
+
+- name: Render the LLM stack manifest
+  template:
+    src: llm-stack.yaml.j2
+    dest: /tmp/llm-stack.yaml
+    mode: "0644"
+
+- name: Apply the LLM stack
+  command: "{{ k3s_kubectl }} --kubeconfig {{ k3s_kubeconfig }} apply -f /tmp/llm-stack.yaml"
+  register: llm_apply
+  changed_when: "'created' in llm_apply.stdout or 'configured' in llm_apply.stdout"
+
+- name: Wait for the Ollama rollout
+  command: >
+    {{ k3s_kubectl }} --kubeconfig {{ k3s_kubeconfig }}
+    -n {{ llm_namespace }} rollout status deploy/ollama --timeout=600s
+  changed_when: false
+
+- name: Wait for the Ollama model pull job
+  command: >
+    {{ k3s_kubectl }} --kubeconfig {{ k3s_kubeconfig }}
+    -n {{ llm_namespace }} wait --for=condition=complete
+    job/ollama-pull-model --timeout=900s
+  changed_when: false
+
+- name: Wait for the vLLM rollout (image pull + model download is slow)
+  command: >
+    {{ k3s_kubectl }} --kubeconfig {{ k3s_kubeconfig }}
+    -n {{ llm_namespace }} rollout status deploy/vllm --timeout=1800s
+  changed_when: false
+  when: vllm_enabled
+
+- name: Report LLM endpoints
+  debug:
+    msg:
+      - "Ollama (Gemma): http://ollama.{{ llm_namespace }}.svc:11434 - model {{ ollama_model }}"
+      - "vLLM (OpenAI-compatible): http://vllm.{{ llm_namespace }}.svc:8000/v1 - model {{ vllm_model }}"

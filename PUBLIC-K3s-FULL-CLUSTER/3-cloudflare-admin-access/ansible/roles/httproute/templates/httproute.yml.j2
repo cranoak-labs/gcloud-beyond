@@ -1,0 +1,19 @@
+# Reusable per-app HTTPRoute, rendered once per entry in cloudflare_admin_apps
+# (see ansible/host_vars/*/cloudflare-admin-apps.yml, written by
+# cloudflare_admin.tf) - the parentRef is the single admin-gateway created by
+# the cilium_gateway_api role.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: "{{ httproute_app_name }}-route"
+  namespace: "{{ httproute_app_namespace }}"
+spec:
+  parentRefs:
+    - name: {{ cloudflare_admin_gateway_name }}
+      namespace: {{ cloudflare_admin_gateway_namespace }}
+  hostnames:
+    - "{{ httproute_app_hostname }}"
+  rules:
+    - backendRefs:
+        - name: {{ httproute_app_service_name }}
+          port: {{ httproute_app_service_port }}

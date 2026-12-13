@@ -1,0 +1,24 @@
+---
+- name: Set Kubernetes kubeconfig path
+  set_fact:
+    k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml
+
+- name: Ensure the admin manifest directory exists
+  file:
+    path: /etc/cloudflared-admin
+    state: directory
+    mode: "0755"
+
+- name: Render the {{ httproute_app_name }} HTTPRoute manifest
+  template:
+    src: httproute.yml.j2
+    dest: "/etc/cloudflared-admin/httproute-{{ httproute_app_name }}.yml"
+    mode: "0644"
+
+- name: Apply the {{ httproute_app_name }} HTTPRoute manifest
+  command: >
+    /usr/local/bin/k3s kubectl
+    --kubeconfig {{ k3s_kubeconfig }}
+    apply -f /etc/cloudflared-admin/httproute-{{ httproute_app_name }}.yml
+  register: httproute_apply
+  changed_when: "'created' in httproute_apply.stdout or 'configured' in httproute_apply.stdout"

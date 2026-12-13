@@ -1,0 +1,43 @@
+k3s_version: ""
+k3s_cluster_cidr: "10.42.0.0/16"
+k3s_service_cidr: "10.43.0.0/16"
+k3s_disable_components:
+  - kube-proxy
+  - servicelb
+  - traefik
+
+k3s_disable_network_policy: true
+k3s_flannel_backend: "none"
+k3s_write_kubeconfig_mode: "0600"
+
+cilium_namespace: kube-system
+cilium_chart_version: ""
+cilium_wait: true
+cilium_kube_proxy_replacement: true
+cilium_hubble_enabled: true
+cilium_hubble_relay_enabled: true
+cilium_hubble_ui_enabled: true
+cilium_ingress_enabled: true
+cilium_ingress_default: true
+cilium_ingress_insecure_nodeport: 30080
+cilium_ingress_secure_nodeport: 30443
+
+cert_manager_namespace: cert-manager
+cert_manager_chart_version: ""
+
+rancher_namespace: cattle-system
+rancher_chart_repo: "https://releases.rancher.com/server-charts/latest"
+rancher_chart_version: ""
+rancher_hostname: ""
+rancher_replicas: 1
+rancher_bootstrap_password: "{{ vault_rancher_bootstrap_password }}"
+rancher_wait: true
+
+headlamp_chart_version: "0.46.0"
+monitoring_chart_version: "94.5.0"
+
+argocd_namespace: argocd
+argocd_chart_version: ""
+argocd_wait: true
+argocd_server_insecure: true
+argocd_service_type: ClusterIP

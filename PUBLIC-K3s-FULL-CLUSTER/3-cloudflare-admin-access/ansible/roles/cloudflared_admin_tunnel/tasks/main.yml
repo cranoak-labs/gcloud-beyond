@@ -1,0 +1,41 @@
+---
+- name: Set Kubernetes kubeconfig path
+  set_fact:
+    k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml
+
+- name: Fail when the admin tunnel token host_var is missing
+  fail:
+    msg: >-
+      cloudflare_admin_tunnel_token is not set. It must come from
+      ansible/host_vars/{{ inventory_hostname }}/cloudflare-admin-tunnel.yml,
+      written by cloudflare_admin.tf (tofu apply). Run tofu apply in
+      4-cloudflare-admin-access first.
+  when: cloudflare_admin_tunnel_token is not defined
+
+- name: Ensure the admin tunnel manifest directory exists
+  file:
+    path: /etc/cloudflared-admin
+    state: directory
+    mode: "0700"
+
+- name: Render the admin tunnel namespace/Secret/Deployment manifest
+  template:
+    src: manifest.yml.j2
+    dest: /etc/cloudflared-admin/tunnel-manifest.yml
+    mode: "0600"
+
+- name: Apply the admin tunnel manifest
+  command: >
+    /usr/local/bin/k3s kubectl
+    --kubeconfig {{ k3s_kubeconfig }}
+    apply -f /etc/cloudflared-admin/tunnel-manifest.yml
+  register: admin_tunnel_apply
+  changed_when: "'created' in admin_tunnel_apply.stdout or 'configured' in admin_tunnel_apply.stdout"
+
+- name: Wait for the admin tunnel Deployment to roll out
+  command: >
+    /usr/local/bin/k3s kubectl
+    --kubeconfig {{ k3s_kubeconfig }}
+    -n {{ cloudflared_admin_tunnel_namespace }}
+    rollout status deployment/{{ cloudflared_admin_tunnel_deployment_name }} --timeout=180s
+  changed_when: false

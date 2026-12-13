@@ -1,0 +1,17 @@
+---
+- name: Harden Rocky Linux 9 and prepare the K3s base image
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    rhel9cis_authselect_custom_profile_name: cis_k3s_base
+    rhel9cis_sshd_allowusers: "packer rocky"
+    rhel9cis_sudoers_exclude_nopasswd_list:
+      - ec2-user
+      - vagrant
+      - google-sudoers
+      - "%google-sudoers"
+      - packer
+  roles:
+    - role: RHEL9-CIS
+    - role: node_prep

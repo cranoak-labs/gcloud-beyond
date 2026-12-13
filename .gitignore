@@ -5,6 +5,13 @@
 # python
 # terraform
 
+.cloudflare
+
+## Docs with sensative info need cleaned up
+
+DO-NOT-PUBLISH
+NOGIT
+
 # ==========================================
 # Packer
 # ==========================================

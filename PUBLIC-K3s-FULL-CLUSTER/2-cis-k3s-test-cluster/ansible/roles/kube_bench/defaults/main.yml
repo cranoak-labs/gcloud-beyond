@@ -1,0 +1,3 @@
+---
+kube_bench_version: "0.17.0"
+kube_bench_benchmark: "k3s-cis-1.11"

@@ -1,0 +1,133 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ llm_namespace }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models
+  namespace: {{ llm_namespace }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: {{ ollama_storage }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  namespace: {{ llm_namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ollama }
+  template:
+    metadata:
+      labels: { app: ollama }
+    spec:
+      containers:
+        - name: ollama
+          image: {{ ollama_image }}
+          ports:
+            - containerPort: 11434
+          volumeMounts:
+            - name: models
+              mountPath: /root/.ollama
+          resources:
+            requests: { memory: "512Mi", cpu: "250m" }
+            limits: { memory: "3Gi" }
+          readinessProbe:
+            httpGet: { path: /, port: 11434 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: ollama-models
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: {{ llm_namespace }}
+spec:
+  selector: { app: ollama }
+  ports:
+    - port: 11434
+      targetPort: 11434
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ollama-pull-model
+  namespace: {{ llm_namespace }}
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: pull
+          image: curlimages/curl:8.10.1
+          command:
+            - sh
+            - -c
+            - |
+              until curl -sf http://ollama:11434/ >/dev/null; do echo waiting for ollama; sleep 5; done
+              curl -sf -X POST http://ollama:11434/api/pull -d '{"model":"{{ ollama_model }}","stream":false}'
+{% if vllm_enabled %}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm
+  namespace: {{ llm_namespace }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: vllm }
+  template:
+    metadata:
+      labels: { app: vllm }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: vllm
+          image: {{ vllm_image }}
+          args:
+            - --model={{ vllm_model }}
+            - --max-model-len={{ vllm_max_model_len }}
+            - --dtype=float32
+            - --host=0.0.0.0
+            - --port=8000
+          env:
+            - name: VLLM_CPU_KVCACHE_SPACE
+              value: "{{ vllm_kvcache_gb }}"
+          ports:
+            - containerPort: 8000
+          resources:
+            requests: { memory: "2Gi", cpu: "500m" }
+            limits: { memory: "7Gi" }
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 60
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm
+  namespace: {{ llm_namespace }}
+spec:
+  selector: { app: vllm }
+  ports:
+    - port: 8000
+      targetPort: 8000
+{% endif %}
