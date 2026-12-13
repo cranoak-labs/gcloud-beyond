@@ -47,13 +47,3 @@ output "cloudflare_admin_tunnel_host_vars_file" {
   description = "Ansible host_vars file carrying the tunnel token, consumed by the cloudflared_admin_tunnel role."
   value       = local_file.cloudflare_admin_tunnel_host_vars.filename
 }
-
-output "cloudflare_admin_gateway_name" {
-  description = "Name of the shared Cilium Gateway every HTTPRoute (admin UIs and beyond) attaches to - created by the cilium_gateway_api Ansible role, not Terraform."
-  value       = local.gateway_name
-}
-
-output "cloudflare_admin_gateway_namespace" {
-  description = "Namespace of the shared Cilium Gateway named by cloudflare_admin_gateway_name."
-  value       = local.gateway_namespace
-}

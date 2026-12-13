@@ -1,0 +1,9 @@
+apiVersion: v2
+name: monitoring
+description: Prometheus and Grafana for the single-node k3s lab
+type: application
+version: 0.1.0
+dependencies:
+  - name: kube-prometheus-stack
+    version: 92.8.0
+    repository: https://prometheus-community.github.io/helm-charts

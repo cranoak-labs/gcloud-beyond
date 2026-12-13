@@ -1,0 +1,25 @@
+###############################################
+# Control-plane access
+###############################################
+
+# Must match the cluster_name used in ../k3s-cluster-headlamp/terraform.tfvars
+cluster_name = "oci-k3s"
+
+ssh_user             = "ubuntu"
+ssh_private_key_path = "~/.ssh/id_rsa"
+
+###############################################
+# Cloudflare Tunnel (cranoaklabs.org is already
+# configured as a Cloudflare zone)
+###############################################
+
+# Needs: Account > Cloudflare Tunnel > Edit,
+#        Account > Cloudflare One Connector: cloudflared > Edit,
+#        Account > Access: Apps and Policies > Edit,
+#        Zone > DNS > Edit (scoped to cloudflare_zone_id)
+cloudflare_api_token  = ""
+cloudflare_account_id = "" # Zero Trust dashboard sidebar
+cloudflare_zone_id    = "" # Zone overview page sidebar
+
+cloudflare_tunnel_hostname       = "k3s.cranoaklabs.org"
+cloudflare_access_allowed_emails = ["you@example.com"]

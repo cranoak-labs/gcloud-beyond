@@ -1,0 +1,4 @@
+# Copy to vault.yml, set a real password, then encrypt it:
+#   ansible-vault encrypt vault.yml --vault-password-file <your-vault-pass-file>
+# vault.yml is gitignored; only this example ships in the repo.
+vault_rancher_bootstrap_password: "change-me-strong-password"

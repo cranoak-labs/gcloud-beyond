@@ -1,0 +1,16 @@
+---
+# Cilium's own GatewayClass + Gateway API CRD management installed CRDs
+# newer than this role originally assumed, protected by a
+# ValidatingAdmissionPolicy (safe-upgrades.gateway.networking.k8s.io) that
+# blocks downgrading them - see tasks/main.yml "Verify Gateway API CRDs are
+# present". We deliberately do NOT (re)apply a pinned Gateway API release
+# manifest here; that previously failed with:
+#   "Installing CRDs with version before v1.7.0 is prohibited by default."
+# Cilium's Helm chart already keeps these current - this role only verifies
+# they exist, it never installs/downgrades them.
+
+# Cilium's own Helm release namespace - matches cilium_namespace in
+# 3-cis-k3s-test-cluster/ansible/group_vars/kube_cluster/vars.yml. Kept as a
+# role default (not inherited from that other ansible tree, since this
+# playbook has its own inventory/ansible.cfg) rather than hardcoded inline.
+cilium_namespace: kube-system

@@ -1,0 +1,125 @@
+```
+repo:google-ckad-beyond-internal
+google-project:trial300
+iac:tofu
+env:demo
+```
+
+- [x] `0-project` stack creates the Google Cloud project itself (see
+      "Bootstrapping a new project" below for the chicken-and-egg state
+      story). The project name prefix includes `k3s`.
+
+## Bootstrapping a new project (chicken-and-egg state)
+
+ `0-project` creates the remote state for other tofu resources.
+
+
+1. `0-project` creates the Google Cloud project (and, by default, the GCS
+   bucket the other stacks use as remote state) using **local state only** —
+   nothing it manages can host its own state until after it has been applied
+   once.
+2. After `0-project` is applied, point `gcloud`/`TF_VAR_project_id` at the new
+   project and initialize `1-base-network-k3s` against the new bucket as
+   usual (see its `GCLOUD_k3s_GUIDE.md`).
+3. `0-project`'s own state can optionally be migrated to the bucket it just
+   created (add a `backend "gcs"` block with a distinct prefix, e.g.
+   `bootstrap`, then run `tofu init -migrate-state`). This is optional since
+   the bootstrap stack is rarely re-run.
+
+```bash
+cd trial300/tofu/2-tofu-k3s/0-project
+source setenv-tofu-project.sh
+tofu init
+tofu plan -out=bootstrap.tfplan
+tofu apply bootstrap.tfplan
+
+# Use the new project for everything else:
+gcloud config set project "$(tofu output -raw project_id)"
+export TF_VAR_project_id="$(tofu output -raw project_id)"
+```
+
+
+### Basic CLI commands to check
+
+```bash
+export G_PROJECT_PREFIX=ckad-trial300
+
+# Better
+gcloud projects list \
+  --filter="projectId~'^${G_PROJECT_PREFIX}-'"
+
+# bucket
+
+tofu state show google_storage_bucket.state[0]
+
+
+gcloud storage buckets list \
+  --project cranoaklabs-org-ckad-trial300
+
+gcloud storage ls \
+  gs://cranoaklabs-org-ckad-trial300-tofu-state
+```
+
+## Some google items
+
+I think of it as a one-time workstation setup, not a per-project environment variable.
+
+You typically run this once:
+
+```bash
+gcloud auth application-default set-quota-project \
+    cranoaklabs-org-ckad-trial300
+
+```
+Google updates your ADC configuration under:
+
+`~/.config/gcloud/application_default_credentials.json`
+
+
+(or the equivalent location).
+
+Your setenv.sh should be focused on things that change between environments:
+
+export TF_VAR_project_id=...
+export TF_VAR_my_ip=...
+export TF_VAR_enable_compute=true
+
+
+The quota project is more like:
+
+```bash
+gcloud auth login
+gcloud auth application-default login
+gcloud auth application-default set-quota-project
+```
+
+
+which are workstation configuration tasks.
+
+What I would do is add a comment to your README or bootstrap notes:
+
+# One-time setup
+gcloud auth application-default login
+
+gcloud auth application-default set-quota-project \
+    cranoaklabs-org-ckad-trial300
+
+
+Then if you build:
+
+cranoaklabs-dev
+cranoaklabs-prod
+
+
+later, you can decide whether to change the quota project. For most Terraform/OpenTofu work it doesn't matter much as long as the ADC account has permissions.
+
+One thing I would add to setenv.sh instead is a validation check:
+
+`gcloud config get-value project`
+
+
+and maybe:
+
+`gcloud auth application-default print-access-token >/dev/null`
+
+

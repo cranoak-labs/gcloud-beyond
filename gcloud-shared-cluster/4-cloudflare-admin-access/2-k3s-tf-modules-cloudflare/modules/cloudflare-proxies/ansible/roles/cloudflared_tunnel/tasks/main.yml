@@ -1,0 +1,88 @@
+---
+# Installs cloudflared and registers it as a systemd service using a tunnel
+# token issued by Terraform/OpenTofu (see cloudflare.tf and inventory.tpl).
+# The tunnel's ingress rules are owned remotely by Cloudflare
+# (config_src = "cloudflare"), so no config.yml or credentials file is
+# written on this node - the token is the only secret cloudflared needs.
+
+- name: Map node architecture to the cloudflared package architecture
+  set_fact:
+    cloudflared_deb_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
+
+- name: Check installed cloudflared package architecture
+  command: dpkg-query -W -f='${Architecture}' cloudflared
+  register: cloudflared_pkg_arch
+  changed_when: false
+  failed_when: false
+
+- name: Remove a cloudflared package installed for the wrong architecture
+  apt:
+    name: cloudflared
+    state: absent
+  when:
+    - cloudflared_pkg_arch.rc == 0
+    - cloudflared_pkg_arch.stdout.strip() != cloudflared_deb_arch
+
+- name: Check for a working cloudflared binary
+  command: cloudflared --version
+  register: cloudflared_installed
+  changed_when: false
+  failed_when: false
+
+- name: Download cloudflared package for this node's architecture
+  get_url:
+    url: "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-{{ cloudflared_deb_arch }}.deb"
+    dest: "/tmp/cloudflared-{{ cloudflared_deb_arch }}.deb"
+    mode: "0644"
+  when: cloudflared_installed.rc != 0
+
+- name: Install cloudflared package
+  apt:
+    deb: "/tmp/cloudflared-{{ cloudflared_deb_arch }}.deb"
+  when: cloudflared_installed.rc != 0
+
+- name: Ensure /etc/cloudflared exists
+  file:
+    path: /etc/cloudflared
+    state: directory
+    mode: "0700"
+
+- name: Check for an existing cloudflared tunnel token marker
+  stat:
+    path: /etc/cloudflared/.ansible_tunnel_token
+  register: cloudflared_token_marker
+
+- name: Read existing tunnel token marker
+  slurp:
+    src: /etc/cloudflared/.ansible_tunnel_token
+  register: cloudflared_token_marker_content
+  when: cloudflared_token_marker.stat.exists
+
+- name: Determine whether the tunnel service needs (re)installing
+  set_fact:
+    cloudflared_token_changed: "{{ not cloudflared_token_marker.stat.exists or (cloudflared_token_marker_content.content | b64decode) != cloudflare_tunnel_token }}"
+
+- name: Remove a previously installed cloudflared service before reconfiguring
+  command: cloudflared service uninstall
+  when:
+    - cloudflared_token_changed
+    - cloudflared_token_marker.stat.exists
+  failed_when: false
+
+- name: Install cloudflared as a systemd service using the tunnel token
+  command: "cloudflared service install {{ cloudflare_tunnel_token }}"
+  when: cloudflared_token_changed
+  notify: Restart cloudflared
+
+- name: Record the installed tunnel token marker
+  copy:
+    dest: /etc/cloudflared/.ansible_tunnel_token
+    content: "{{ cloudflare_tunnel_token }}"
+    mode: "0600"
+  when: cloudflared_token_changed
+
+- name: Ensure cloudflared is enabled and running
+  systemd:
+    name: cloudflared
+    enabled: true
+    state: started

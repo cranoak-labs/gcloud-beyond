@@ -1,0 +1,138 @@
+---
+- name: Determine control-plane node IP
+  ansible.builtin.set_fact:
+    k3s_node_ip: "{{ node_private_ip | default(ansible_facts['default_ipv4']['address']) }}"
+    k3s_admin_user: "{{ node_admin_user | default('rocky' if ansible_facts['os_family'] == 'RedHat' else 'ubuntu') }}"
+
+- name: Ensure k3s config directory exists
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: "0755"
+
+- name: Render k3s server config
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/config.yaml
+    mode: "0644"
+    content: |
+      write-kubeconfig-mode: "{{ k3s_write_kubeconfig_mode }}"
+      node-name: "{{ inventory_hostname }}"
+      cluster-cidr: "{{ k3s_cluster_cidr }}"
+      service-cidr: "{{ k3s_service_cidr }}"
+      node-ip: "{{ k3s_node_ip }}"
+      advertise-address: "{{ k3s_node_ip }}"
+      tls-san:
+        - "{{ k3s_node_ip }}"
+        - "{{ node_hostname | default(inventory_hostname) }}"
+      flannel-backend: "{{ k3s_flannel_backend }}"
+      {% if k3s_disable_network_policy %}
+      disable-network-policy: true
+      {% endif %}
+      {% if k3s_disable_components | length > 0 %}
+      disable:
+      {% for component in k3s_disable_components %}
+        - "{{ component }}"
+      {% endfor %}
+      {% endif %}
+  notify: restart k3s
+
+- name: Check if k3s binary is already pre-baked into the golden image
+  ansible.builtin.stat:
+    path: /usr/local/bin/k3s
+  register: k3s_bin
+
+- name: Require the K3s binary baked into the golden image
+  ansible.builtin.assert:
+    that:
+      - k3s_bin.stat.exists
+    fail_msg: "The selected Rocky Linux image must already contain /usr/local/bin/k3s."
+
+- name: Read the K3s version baked into the golden image
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_image_version
+  changed_when: false
+
+- name: Verify any configured K3s version matches the golden image
+  ansible.builtin.assert:
+    that:
+      - (k3s_version | default('') | length) == 0 or k3s_version in k3s_image_version.stdout
+    fail_msg: >-
+      Configured K3s version {{ k3s_version }} does not match the binary in the
+      golden image: {{ k3s_image_version.stdout }}.
+
+- name: Install k3s server without pinned version
+  ansible.builtin.shell: |
+    set -euo pipefail
+    curl -sfL https://get.k3s.io | sh -s - server
+  args:
+    executable: /bin/bash
+  changed_when: false
+  when: (k3s_version | default('') | length) == 0
+  environment:
+    INSTALL_K3S_SKIP_DOWNLOAD: "true"
+    INSTALL_K3S_SKIP_ENABLE: "true"
+    INSTALL_K3S_SKIP_START: "true"
+
+- name: Install k3s server with pinned version
+  ansible.builtin.shell: |
+    set -euo pipefail
+    curl -sfL https://get.k3s.io | sh -s - server
+  args:
+    executable: /bin/bash
+  changed_when: false
+  when: (k3s_version | default('') | length) > 0
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_SKIP_DOWNLOAD: "true"
+    INSTALL_K3S_SKIP_ENABLE: "true"
+    INSTALL_K3S_SKIP_START: "true"
+
+- name: Verify the installer preserved the image K3s version
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_version_after_install
+  changed_when: false
+
+- name: Confirm the K3s binary still matches the golden image
+  ansible.builtin.assert:
+    that:
+      - k3s_version_after_install.stdout == k3s_image_version.stdout
+    fail_msg: >-
+      The K3s installer changed the image binary from
+      {{ k3s_image_version.stdout }} to {{ k3s_version_after_install.stdout }}.
+
+- name: Enable and start k3s
+  ansible.builtin.systemd:
+    name: k3s
+    enabled: true
+    state: started
+
+- name: Wait for Kubernetes API server to listen
+  ansible.builtin.wait_for:
+    host: "{{ k3s_node_ip }}"
+    port: 6443
+    timeout: 180
+
+- name: Ensure admin user kubeconfig directory exists
+  ansible.builtin.file:
+    path: "/home/{{ k3s_admin_user }}/.kube"
+    state: directory
+    owner: "{{ k3s_admin_user }}"
+    group: "{{ k3s_admin_user }}"
+    mode: "0755"
+
+- name: Install k3s kubeconfig for admin user
+  ansible.builtin.copy:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: "/home/{{ k3s_admin_user }}/.kube/config"
+    owner: "{{ k3s_admin_user }}"
+    group: "{{ k3s_admin_user }}"
+    mode: "0600"
+    remote_src: true
+
+- name: Wait for node registration
+  ansible.builtin.command: /usr/local/bin/k3s kubectl get nodes
+  register: k3s_nodes
+  retries: 18
+  delay: 10
+  changed_when: false
+  until: k3s_nodes.rc == 0

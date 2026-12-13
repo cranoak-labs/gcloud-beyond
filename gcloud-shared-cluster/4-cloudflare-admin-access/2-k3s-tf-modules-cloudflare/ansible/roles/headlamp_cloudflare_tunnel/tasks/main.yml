@@ -1,0 +1,41 @@
+---
+- name: Set Kubernetes kubeconfig path
+  set_fact:
+    k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml
+
+- name: Fail when the Headlamp tunnel token host_var is missing
+  fail:
+    msg: >-
+      cloudflare_headlamp_tunnel_token is not set. It must come from
+      ansible/host_vars/{{ inventory_hostname }}/cloudflare-headlamp-tunnel.yml,
+      written by modules/cloudflare-headlamp-tunnel (tofu apply). Run tofu
+      apply first.
+  when: cloudflare_headlamp_tunnel_token is not defined
+
+- name: Ensure the Headlamp tunnel manifest directory exists
+  file:
+    path: /etc/cloudflared-headlamp
+    state: directory
+    mode: "0700"
+
+- name: Render the Headlamp tunnel namespace/Secret/Deployment manifest
+  template:
+    src: manifest.yml.j2
+    dest: /etc/cloudflared-headlamp/manifest.yml
+    mode: "0600"
+
+- name: Apply the Headlamp tunnel manifest
+  command: >
+    /usr/local/bin/k3s kubectl
+    --kubeconfig {{ k3s_kubeconfig }}
+    apply -f /etc/cloudflared-headlamp/manifest.yml
+  register: headlamp_tunnel_apply
+  changed_when: "'created' in headlamp_tunnel_apply.stdout or 'configured' in headlamp_tunnel_apply.stdout"
+
+- name: Wait for the Headlamp tunnel Deployment to roll out
+  command: >
+    /usr/local/bin/k3s kubectl
+    --kubeconfig {{ k3s_kubeconfig }}
+    -n {{ headlamp_cloudflare_tunnel_namespace }}
+    rollout status deployment/{{ headlamp_cloudflare_tunnel_deployment_name }} --timeout=180s
+  changed_when: false

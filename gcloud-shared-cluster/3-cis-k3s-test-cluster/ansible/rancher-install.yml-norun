@@ -1,0 +1,8 @@
+---
+- name: Install Rancher via Helm (cert-manager + Rancher behind Cilium ingress)
+  hosts: control_plane
+  become: yes
+  roles:
+    - role: rancher_install
+      tags:
+        - rancher

@@ -1,0 +1,145 @@
+---
+- name: Set Helm binary path and kubeconfig
+  set_fact:
+    helm_bin: /usr/local/bin/helm
+    k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml
+
+- name: Fail when the Cloudflare admin app config host_var is missing
+  fail:
+    msg: >-
+      cloudflare_admin_gateway_name/cloudflare_admin_wildcard_hostname are
+      not set. They must come from
+      ansible/host_vars/{{ inventory_hostname }}/cloudflare-admin-apps.yml,
+      written by cloudflare_admin.tf (tofu apply). Run tofu apply in
+      4-cloudflare-admin-access first.
+  when: cloudflare_admin_gateway_name is not defined
+
+- name: Verify Helm is installed on the control-plane node
+  stat:
+    path: "{{ helm_bin }}"
+  register: gateway_helm_bin
+
+- name: Fail when Helm is missing
+  fail:
+    msg: "Helm is not installed on the control-plane node. Run the k3s-test-cluster's cluster-bootstrap.yml first so cilium_install installs Helm."
+  when: not gateway_helm_bin.stat.exists
+
+- name: Verify Gateway API CRDs are present (managed by Cilium, not this role)
+  command: >
+    /usr/local/bin/k3s kubectl get crd
+    gatewayclasses.gateway.networking.k8s.io
+    gateways.gateway.networking.k8s.io
+    httproutes.gateway.networking.k8s.io
+    referencegrants.gateway.networking.k8s.io
+  changed_when: false
+  environment:
+    KUBECONFIG: "{{ k3s_kubeconfig }}"
+
+- name: Add Cilium Helm repo
+  command: "{{ helm_bin }} repo add cilium https://helm.cilium.io --force-update"
+  changed_when: false
+  environment:
+    KUBECONFIG: "{{ k3s_kubeconfig }}"
+
+- name: Update Helm repos
+  command: "{{ helm_bin }} repo update cilium"
+  changed_when: false
+  environment:
+    KUBECONFIG: "{{ k3s_kubeconfig }}"
+
+# --reuse-values keeps everything cilium_install already set (hubble,
+# kubeProxyReplacement, ipam.mode, ...) - only the two flags below change,
+# replacing the classic ingress controller with Gateway API rather than
+# running both.
+- name: Enable Gateway API and disable the classic ingress controller in Cilium
+  command: >
+    {{ helm_bin }} upgrade cilium cilium/cilium
+    --namespace {{ cilium_namespace }}
+    --reuse-values
+    --set gatewayAPI.enabled=true
+    --set ingressController.enabled=false
+    --wait --timeout 5m
+  environment:
+    KUBECONFIG: "{{ k3s_kubeconfig }}"
+
+# cilium-operator and the cilium agent DaemonSet only read gatewayAPI/
+# ingressController flags at process startup, and this chart's pod
+# templates carry no checksum/config annotation to auto-restart on a
+# cilium-config ConfigMap change - without an explicit rollout restart here,
+# both keep running with the old flags indefinitely and the Gateway never
+# leaves "Waiting for controller".
+- name: Restart cilium-operator to pick up the new Gateway API / ingress config
+  command: >
+    /usr/local/bin/k3s kubectl --kubeconfig {{ k3s_kubeconfig }}
+    -n {{ cilium_namespace }} rollout restart deployment/cilium-operator
+  changed_when: true
+  environment:
+    KUBECONFIG: "{{ k3s_kubeconfig }}"
+
+- name: Wait for the cilium-operator rollout to complete
+  command: >
+    /usr/local/bin/k3s kubectl --kubeconfig {{ k3s_kubeconfig }}
+    -n {{ cilium_namespace }} rollout status deployment/cilium-operator --timeout=180s
+  changed_when: false
+  environment:
+    KUBECONFIG: "{{ k3s_kubeconfig }}"
+
+- name: Restart the cilium agent DaemonSet to pick up the new Gateway API / ingress config
+  command: >
+    /usr/local/bin/k3s kubectl --kubeconfig {{ k3s_kubeconfig }}
+    -n {{ cilium_namespace }} rollout restart daemonset/cilium
+  changed_when: true
+  environment:
+    KUBECONFIG: "{{ k3s_kubeconfig }}"
+
+- name: Wait for the cilium agent DaemonSet rollout to complete
+  command: >
+    /usr/local/bin/k3s kubectl --kubeconfig {{ k3s_kubeconfig }}
+    -n {{ cilium_namespace }} rollout status daemonset/cilium --timeout=180s
+  changed_when: false
+  environment:
+    KUBECONFIG: "{{ k3s_kubeconfig }}"
+
+- name: Ensure the admin Gateway manifest directory exists
+  file:
+    path: /etc/cloudflared-admin
+    state: directory
+    mode: "0755"
+
+- name: Render the admin Gateway manifest
+  template:
+    src: gateway.yml.j2
+    dest: /etc/cloudflared-admin/gateway.yml
+    mode: "0644"
+
+- name: Apply the admin Gateway manifest
+  command: >
+    /usr/local/bin/k3s kubectl
+    --kubeconfig {{ k3s_kubeconfig }}
+    apply -f /etc/cloudflared-admin/gateway.yml
+  register: admin_gateway_apply
+  changed_when: "'created' in admin_gateway_apply.stdout or 'configured' in admin_gateway_apply.stdout"
+
+# List form (not a plain string) deliberately: the command module shlex-splits
+# free-form strings, which strips quote characters anywhere in the string -
+# including the ones the jsonpath filter needs around "Programmed" - not
+# just at token boundaries. A list bypasses shlex entirely.
+- name: Wait for the Cilium Gateway to report Programmed=True
+  command:
+    argv:
+      - /usr/local/bin/k3s
+      - kubectl
+      - --kubeconfig
+      - "{{ k3s_kubeconfig }}"
+      - -n
+      - "{{ cloudflare_admin_gateway_namespace }}"
+      - get
+      - gateway
+      - "{{ cloudflare_admin_gateway_name }}"
+      - -o
+      - jsonpath={.status.conditions[?(@.type=="Programmed")].status}
+  register: admin_gateway_status
+  until: admin_gateway_status.stdout == "True"
+  retries: 12
+  delay: 5
+  changed_when: false
