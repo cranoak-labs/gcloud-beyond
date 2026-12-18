@@ -1,0 +1,15 @@
+---
+# Installs the Grafana Cloud k8s-monitoring Helm chart (Alloy collector)
+# directly on the shared control-plane node - no GitOps/ArgoCD
+# Application involved, matching 4-vllm's vllm-install.yml and
+# 2-cis-k3s-test-cluster's monitoring_install role.
+#
+# Run with: ansible-playbook grafana-cloud-install.yml
+
+- name: Install the Grafana Cloud k8s-monitoring collector
+  hosts: control_plane
+  become: yes
+  roles:
+    - role: grafana_cloud_install
+      tags:
+        - grafana-cloud

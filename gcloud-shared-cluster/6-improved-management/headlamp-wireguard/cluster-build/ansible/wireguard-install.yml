@@ -1,0 +1,13 @@
+---
+# Playbook entrypoint for the WireGuard server role, run from
+# 6-improved-management/headlamp-wireguard/cluster-build/.
+#
+# Run with: ansible-playbook -i inventory.ini ansible/wireguard-install.yml
+
+- name: Set up the WireGuard server on the control plane
+  hosts: control_plane
+  become: yes
+  roles:
+    - role: wireguard_server
+      tags:
+        - wireguard

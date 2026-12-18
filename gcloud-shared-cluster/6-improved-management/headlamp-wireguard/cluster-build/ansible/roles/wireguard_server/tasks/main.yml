@@ -1,0 +1,91 @@
+---
+# Server-side (Rocky Linux 9 control plane) WireGuard setup, automating
+# Part 1 of wireguard.md. Part 2 (WSL2/Windows client config) and Part 3
+# (kubeconfig/Headlamp linking) happen on the operator's own workstation,
+# which isn't in this Ansible inventory - those stay manual steps.
+#
+# NOTE: this host has firewalld disabled (see 2-cis-k3s-test-cluster's
+# node_prep role - "handled via k3s-host-firewall and cloud security
+# rules"), so unlike wireguard.md's generic firewall-cmd steps, opening
+# {{ wireguard_listen_port }}/udp here is a GCP firewall rule
+# (google_compute_firewall), not a host-level firewalld rule - that still
+# needs adding to this stage's main_wg.tf.
+
+- name: Install WireGuard tools
+  ansible.builtin.dnf:
+    name:
+      - epel-release
+      - wireguard-tools
+    state: present
+
+- name: Ensure {{ wireguard_config_dir }} exists
+  ansible.builtin.file:
+    path: "{{ wireguard_config_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Generate the server private key (only if missing)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    wg genkey > {{ wireguard_config_dir }}/server-private.key
+  args:
+    creates: "{{ wireguard_config_dir }}/server-private.key"
+    executable: /bin/bash
+
+- name: Derive the server public key (only if missing)
+  ansible.builtin.shell: >
+    set -euo pipefail &&
+    wg pubkey < {{ wireguard_config_dir }}/server-private.key
+    > {{ wireguard_config_dir }}/server-public.key
+  args:
+    creates: "{{ wireguard_config_dir }}/server-public.key"
+    executable: /bin/bash
+
+- name: Read the generated server keys
+  ansible.builtin.slurp:
+    src: "{{ wireguard_config_dir }}/{{ item }}"
+  loop:
+    - server-private.key
+    - server-public.key
+  register: _wireguard_keys
+
+- name: Set wireguard_server_private_key / wireguard_server_public_key facts
+  ansible.builtin.set_fact:
+    wireguard_server_private_key: "{{ (_wireguard_keys.results[0].content | b64decode).strip() }}"
+    wireguard_server_public_key: "{{ (_wireguard_keys.results[1].content | b64decode).strip() }}"
+
+- name: Render {{ wireguard_interface }}.conf
+  ansible.builtin.template:
+    src: wg0.conf.j2
+    dest: "{{ wireguard_config_dir }}/{{ wireguard_interface }}.conf"
+    mode: "0600"
+  notify: Restart wireguard
+
+- name: Enable IPv4 forwarding
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-wireguard.conf
+    content: "net.ipv4.ip_forward = 1\n"
+    mode: "0644"
+  register: wireguard_sysctl
+
+- name: Apply sysctl settings
+  ansible.builtin.command: sysctl --system
+  when: wireguard_sysctl.changed
+  changed_when: false
+
+- name: Enable and start wg-quick@{{ wireguard_interface }}
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ wireguard_interface }}"
+    enabled: true
+    state: started
+
+- name: Flush handlers now so a config change restarts before the report below
+  ansible.builtin.meta: flush_handlers
+
+- name: Report the server's WireGuard public key and endpoint
+  ansible.builtin.debug:
+    msg:
+      - "Server public key (put this in the client's [Peer] PublicKey): {{ wireguard_server_public_key }}"
+      - "Endpoint for the client's [Peer] section: {{ ansible_host }}:{{ wireguard_listen_port }}"
+      - "Configured peers: {{ wireguard_peers | map(attribute='name') | list }}"

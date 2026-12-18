@@ -1,0 +1,6 @@
+# Copy to vault.yml, set the real value, then encrypt it:
+#   ansible-vault encrypt vault.yml --vault-password-file <your-vault-pass-file>
+# vault.yml is committed encrypted; only this example ships in plaintext.
+#
+# Paste the value from: tofu output -raw grafana_cloud_access_policy_token
+vault_grafana_cloud_token: "change-me"

@@ -1,0 +1,39 @@
+---
+- name: Add Grafana Helm repository
+  ansible.builtin.command: /usr/local/bin/helm repo add grafana https://grafana.github.io/helm-charts --force-update
+  changed_when: false
+
+- name: Update Grafana Helm repository
+  ansible.builtin.command: /usr/local/bin/helm repo update grafana
+  changed_when: false
+
+- name: Render the Grafana Cloud k8s-monitoring values file
+  ansible.builtin.template:
+    src: values.yaml.j2
+    dest: /tmp/grafana-cloud-values.yaml
+    mode: "0600"
+  no_log: true
+
+- name: Install the Grafana Cloud k8s-monitoring collector (Alloy)
+  ansible.builtin.command: >-
+    /usr/local/bin/helm upgrade --install k8s-monitoring grafana/k8s-monitoring
+    --version {{ grafana_cloud_chart_version }}
+    --namespace {{ grafana_cloud_namespace }} --create-namespace
+    -f /tmp/grafana-cloud-values.yaml
+    --wait --timeout 15m
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: grafana_cloud_apply
+  changed_when: "'has been upgraded' in grafana_cloud_apply.stdout or 'has been installed' in grafana_cloud_apply.stdout"
+  no_log: true
+
+- name: Remove the rendered values file (it contained the push token)
+  ansible.builtin.file:
+    path: /tmp/grafana-cloud-values.yaml
+    state: absent
+
+- name: Report the Grafana Cloud monitoring install
+  ansible.builtin.debug:
+    msg:
+      - "k8s-monitoring installed in namespace {{ grafana_cloud_namespace }}, cluster label {{ grafana_cloud_cluster_name }}"
+      - "Check incoming data: Grafana Cloud > your stack > Infrastructure > Kubernetes"

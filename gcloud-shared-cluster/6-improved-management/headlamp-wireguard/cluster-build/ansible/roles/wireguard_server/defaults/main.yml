@@ -1,0 +1,16 @@
+---
+# Tunable defaults - override in group_vars/host_vars if needed.
+wireguard_interface: wg0
+wireguard_config_dir: /etc/wireguard
+wireguard_listen_port: 51820
+wireguard_server_address: "10.100.0.1/24"
+
+# One entry per workstation client, e.g.:
+#   wireguard_peers:
+#     - name: dave-windows11
+#       public_key: "<paste the client's `wg pubkey` output here>"
+#       allowed_ips: "10.100.0.2/32"
+# Left empty by default - the role renders a valid, peerless wg0.conf,
+# and re-running it after adding a peer here only changes the config
+# file (server keys are generated once and left alone).
+wireguard_peers: []

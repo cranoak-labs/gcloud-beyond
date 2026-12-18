@@ -1,0 +1,8 @@
+# Add a wireguard_peers entry here once a workstation has generated its
+# own WireGuard keypair (wireguard.md Part 2, step 8) and you have its
+# public key, e.g.:
+#
+wireguard_peers:
+  - name: dave-windows11
+    public_key: "3DoQvhy/ouOiBoueMem1obrsll1bfU+yv8Pq+L6OKH8="
+    allowed_ips: "10.100.0.2/32"

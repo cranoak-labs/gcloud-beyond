@@ -1,0 +1,33 @@
+# Rendered by the grafana_cloud_install role - do not edit by hand. Edit
+# group_vars/kube_cluster/vars.yml (plain settings) or vault.yml (the push
+# token), then re-run grafana-cloud-install.yml.
+cluster:
+  name: {{ grafana_cloud_cluster_name }}
+
+destinations:
+  hostedMetrics:
+    type: prometheus
+    url: {{ grafana_cloud_prometheus_remote_write_endpoint }}
+    auth:
+      type: basic
+      username: "{{ grafana_cloud_prometheus_username }}"
+      password: "{{ vault_grafana_cloud_token }}"
+  hostedLogs:
+    type: loki
+    url: {{ grafana_cloud_logs_url }}/loki/api/v1/push
+    auth:
+      type: basic
+      username: "{{ grafana_cloud_logs_username }}"
+      password: "{{ vault_grafana_cloud_token }}"
+
+clusterMetrics:
+  enabled: true
+clusterEvents:
+  enabled: true
+podLogsViaLoki:
+  enabled: true
+
+collectors:
+  alloy-metrics:
+    presets: [clustered, statefulset]
+  alloy-singleton: {}
